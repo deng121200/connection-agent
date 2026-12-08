@@ -17,6 +17,7 @@ from cross_chat import accept as accept_mod
 from cross_chat import briefing as briefing_mod
 from cross_chat import chat_state
 from cross_chat import dispatch_ui
+from cross_chat import install_hooks
 from cross_chat import notify_chat
 from cross_chat import prompt_submit
 
@@ -149,6 +150,38 @@ class NotifyTests(unittest.TestCase):
 
         with self.assertRaises(RuntimeError):
             notify_chat.start_probe(runner=fake)
+
+
+class InstallHooksTests(unittest.TestCase):
+    def test_hooks_json_references_both_scripts(self):
+        payload = install_hooks.hooks_json(sys.executable)
+        self.assertEqual(payload['hooks']['SessionStart'][0]['matcher'], 'startup|resume')
+        session_cmd = payload['hooks']['SessionStart'][0]['hooks'][0]['commandWindows']
+        self.assertIn('session_start.py', session_cmd)
+        self.assertIn('prompt_submit.py', payload['hooks']['UserPromptSubmit'][0]['hooks'][0]['commandWindows'])
+        self.assertEqual(payload['hooks']['SessionStart'][0]['hooks'][0]['additionalContextLimit'], 3000)
+
+    def test_install_dry_run_does_not_write(self):
+        target = Path(_TEMP) / 'codex-dry'
+        result = install_hooks.install(target, sys.executable, dry_run=True)
+        self.assertEqual(result['reason'], 'dry_run')
+        self.assertFalse((target / 'hooks.json').exists())
+
+    def test_install_creates_then_reports_unchanged(self):
+        target = Path(_TEMP) / 'codex-real'
+        first = install_hooks.install(target, sys.executable)
+        self.assertTrue(first['installed'])
+        second = install_hooks.install(target, sys.executable)
+        self.assertEqual(second['reason'], 'unchanged')
+
+    def test_install_backs_up_different_existing_file(self):
+        target = Path(_TEMP) / 'codex-backup'
+        target.mkdir(parents=True, exist_ok=True)
+        (target / 'hooks.json').write_text('{"old": true}', encoding='utf-8')
+        result = install_hooks.install(target, sys.executable)
+        self.assertTrue(result['installed'])
+        self.assertIsNotNone(result['backup'])
+        self.assertTrue(Path(result['backup']).exists())
 
 
 def tearDownModule():
