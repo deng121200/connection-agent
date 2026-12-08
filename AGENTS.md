@@ -2,7 +2,7 @@
 
 ## 项目结构
 
-Connection Agent 连接 Codex 主脑与 WorkBuddy 执行端。`workbench/` 保留上游工作台源码、界面、安装指南及 `.local-worker/tests/`；`scripts/` 提供项目入口，`docs/` 保存设计。`.scratch/`、`.bridge/`、`.model-desk/`、依赖及本机配置不提交。保留上游 MIT 许可证。
+Connection Agent 连接 Codex 主脑与 WorkBuddy 执行端。`workbench/` 保留上游工作台源码、界面、安装指南及 `.local-worker/tests/`；`scripts/` 提供项目入口，`docs/` 保存设计。跨聊天协作脚本位于 `workbench/.local-worker/cross_chat/`（简报、派发准备、验收、通知）。`.scratch/`、`.bridge/`、`.model-desk/`、依赖及本机配置不提交。保留上游 MIT 许可证。
 
 ## 测试、启动与构建
 
@@ -11,11 +11,12 @@ Connection Agent 连接 Codex 主脑与 WorkBuddy 执行端。`workbench/` 保�
 ```powershell
 pwsh -NoProfile -File .\scripts\check.ps1
 pwsh -NoProfile -File .\scripts\check.ps1 -Suite workbuddy
+pwsh -NoProfile -File .\scripts\check.ps1 -Suite cross_chat
 pwsh -NoProfile -File .\scripts\start.ps1 -NoBrowser
 .\workbench\.local-worker\venv\Scripts\python.exe -B .\scripts\bind-project-rules.py
 ```
 
-检查入口运行安装、WorkBuddy、完成通知离线回归，不调用真实模型。可用 `-Suite install` 或 `-Suite notification` 选择子集。测试临时材料放 `.scratch/test-temp/`。应用直接加载 Python 与前端资源，无独立编译步骤；启动入口核实服务并输出绑定当前项目的 URL。
+检查入口运行安装、WorkBuddy、完成通知、跨聊天脚本离线回归，不调用真实模型。可用 `-Suite install`、`-Suite workbuddy`、`-Suite notification` 或 `-Suite cross_chat` 选择子集。测试临时材料放 `.scratch/test-temp/`。应用直接加载 Python 与前端资源，无独立编译步骤；启动入口核实服务并输出绑定当前项目的 URL。
 
 ## 代码与测试规范
 
