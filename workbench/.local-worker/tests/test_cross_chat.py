@@ -7,6 +7,8 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -130,8 +132,167 @@ class AcceptTests(unittest.TestCase):
         self.assertEqual(native['session_ids'], ['s-1'])
         self.assertEqual(native['terminal_state'], {'stopReason': 'end_turn', 'finishReason': 'stop'})
 
+    def test_notification_ready_requires_task_artifacts_tests_and_native_evidence(self):
+        thread = str(uuid.uuid4())
+        dispatch_ui.prepare(thread, '当前任务')
+        task = chat_state.read_record(thread, 'task.json')
+        task['artifacts_dir'] = str(self.artifact_dir)
+        chat_state.write_record(thread, 'task.json', task)
+        native = {'models_seen': ['deepseek-v4.1-flash'], 'session_ids': ['session-1'],
+                  'request_ids': ['request-1'], 'tools_seen': ['Write'],
+                  'terminal_state': {'stopReason': 'end_turn', 'finishReason': 'stop'}}
+        with patch.object(accept_mod, 'inspect_native', return_value=native):
+            record = json.loads(accept_mod.accept(thread, self.artifact_dir, 'mock.jsonl').read_text(encoding='utf-8'))
+            self.assertTrue(record['notification_ready'])
+        for change in ({'models_seen': ['other']}, {'session_ids': []}, {'request_ids': []},
+                       {'tools_seen': []}, {'terminal_state': None}):
+            with self.subTest(change=change), patch.object(accept_mod, 'inspect_native', return_value={**native, **change}):
+                record = json.loads(accept_mod.accept(thread, self.artifact_dir, 'mock.jsonl').read_text(encoding='utf-8'))
+                self.assertFalse(record['notification_ready'])
+        record = json.loads(accept_mod.accept(thread, self.artifact_dir).read_text(encoding='utf-8'))
+        self.assertFalse(record['notification_ready'])
+        with patch.object(accept_mod, 'inspect_native', return_value=native), patch.object(
+                accept_mod, 'rerun_tests', return_value={'exit_code': 0, 'output_tail': 'Ran 0 tests\nOK'}):
+            record = json.loads(accept_mod.accept(thread, self.artifact_dir, 'mock.jsonl').read_text(encoding='utf-8'))
+            self.assertFalse(record['notification_ready'])
+        task['artifacts_dir'] = str(Path(_TEMP) / 'other-artifacts')
+        chat_state.write_record(thread, 'task.json', task)
+        with patch.object(accept_mod, 'inspect_native', return_value=native):
+            record = json.loads(accept_mod.accept(thread, self.artifact_dir, 'mock.jsonl').read_text(encoding='utf-8'))
+            self.assertFalse(record['notification_ready'])
+
 
 class NotifyTests(unittest.TestCase):
+    def setUp(self):
+        self.thread = str(uuid.uuid4())
+        self.probe_id = str(uuid.uuid4())
+        self.identity = patch.object(notify_chat.desktop, 'calling_thread', return_value=self.thread)
+        self.identity.start()
+        self.addCleanup(self.identity.stop)
+        self.receipt = {'probe_id': self.probe_id, 'thread_id': self.thread,
+                        'project': str(chat_state.ROOT), 'status': 'delivered',
+                        'send_attempts': 1, 'model_called': False, 'task_dispatched': False}
+        self.sent = []
+        dispatch_ui.prepare(self.thread, '离线测试任务')
+
+    def start(self):
+        return notify_chat.start(self.thread, probe_start=lambda: {
+            **self.receipt, 'status': 'listening', 'send_attempts': 0})
+
+    def send(self, *args):
+        self.sent.append(args)
+        return {'host_accepted': True}
+
+    def prepare_accepted(self):
+        task = chat_state.read_record(self.thread, 'task.json')
+        task_id = task['task_id']
+        chat_state.write_record(self.thread, 'accept.json', {
+            'thread_id': self.thread, 'task_id': task_id, 'accepted': True,
+            'notification_ready': True, 'artifact_dir': task['artifacts_dir']})
+        return task_id
+
+    def notify(self, task_id='task-1'):
+        return notify_chat.notify(self.thread, [task_id], self.probe_id,
+                                  receipt_reader=lambda _: self.receipt, sender=self.send)
+
+    def test_start_records_probe_and_refuses_duplicate(self):
+        state = self.start()
+        self.assertEqual(state['status'], 'waiting_probe')
+        self.assertEqual(chat_state.read_record(self.thread, 'notify.json'), state)
+        with self.assertRaises(FileExistsError):
+            self.start()
+
+    def test_second_task_has_separate_claim_and_keeps_old_state(self):
+        task_id = self.prepare_accepted()
+        self.start()
+        self.notify(task_id)
+        dispatch_ui.prepare(self.thread, '第二个任务')
+        self.assertEqual(self.start()['status'], 'waiting_probe')
+        self.assertEqual(chat_state.read_record(self.thread, 'notify-{}.json'.format(task_id))['status'], 'delivered')
+
+    def test_delivered_probe_allows_one_completion_notification(self):
+        task_id = self.prepare_accepted()
+        self.start()
+        self.assertEqual(self.notify(task_id)['status'], 'delivered')
+        self.assertEqual(len(self.sent), 1)
+        self.assertTrue(self.sent[0][1].startswith('[Model Desk completion event] '))
+        self.assertIn(task_id, self.sent[0][1])
+        with self.assertRaises(ValueError):
+            self.notify(task_id)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_receipt_failure_or_mismatch_blocks_send(self):
+        for change in ({'status': 'expired'}, {'status': 'delivery_unknown'},
+                       {'status': 'host_rejected'}, {'send_attempts': 2},
+                       {'model_called': True}, {'task_dispatched': True},
+                       {'thread_id': THREAD}, {'probe_id': THREAD}, {'project': 'C:/other'}):
+            with self.subTest(change=change):
+                chat_state.write_record(self.thread, 'notify.json', {
+                    'thread_id': self.thread, 'probe_id': self.probe_id,
+                    'task_id': chat_state.read_record(self.thread, 'task.json')['task_id'],
+                    'status': 'waiting_probe', 'send_attempts': 0})
+                with patch.dict(self.receipt, change):
+                    self.assertTrue(self.notify()['status'].startswith('blocked_'))
+                self.assertEqual(self.sent, [])
+
+    def test_active_probe_does_not_wait_or_send(self):
+        self.start()
+        self.receipt['status'] = 'listening'
+        self.assertEqual(self.notify()['status'], 'waiting_probe')
+        self.assertEqual(self.sent, [])
+
+    def test_notification_requires_matching_acceptance(self):
+        self.start()
+        with self.assertRaises(ValueError):
+            self.notify()
+        self.assertEqual(self.sent, [])
+
+    def test_wrong_artifact_or_incomplete_evidence_blocks_notification(self):
+        task_id = self.prepare_accepted()
+        for change in ({'artifact_dir': 'C:/unrelated'}, {'notification_ready': False}, {'thread_id': THREAD}):
+            with self.subTest(change=change):
+                self.start() if not chat_state.read_record(self.thread, 'notify.json') else None
+                state = chat_state.read_record(self.thread, 'notify.json')
+                state['status'] = 'waiting_probe'
+                chat_state.write_record(self.thread, 'notify.json', state)
+                accepted = chat_state.read_record(self.thread, 'accept.json')
+                accepted.update(change)
+                chat_state.write_record(self.thread, 'accept.json', accepted)
+                with self.assertRaises(ValueError):
+                    self.notify(task_id)
+                self.assertEqual(self.sent, [])
+
+    def test_unknown_delivery_is_persisted_and_never_retried(self):
+        task_id = self.prepare_accepted()
+        self.start()
+        with self.assertRaises(RuntimeError):
+            notify_chat.notify(self.thread, [task_id], self.probe_id,
+                               receipt_reader=lambda _: self.receipt,
+                               sender=lambda *args: (_ for _ in ()).throw(RuntimeError('unknown')))
+        self.assertEqual(chat_state.read_record(self.thread, 'notify.json')['status'], 'delivery_unknown')
+        with self.assertRaises(ValueError):
+            self.notify(task_id)
+
+    def test_wrong_calling_chat_rejected(self):
+        with self.assertRaises(ValueError):
+            notify_chat.start(THREAD)
+        with self.assertRaises(ValueError):
+            notify_chat.notify(THREAD, ['task-1'], self.probe_id)
+
+    def test_read_probe_receipt(self):
+        root = Path(_TEMP) / 'probe-root'
+        folder = root / '.scratch' / 'notify-probes'
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / (self.probe_id + '.json')).write_text(json.dumps(self.receipt), encoding='utf-8')
+        self.assertEqual(notify_chat.read_probe_receipt(self.probe_id, root=root), self.receipt)
+        with self.assertRaises(ValueError):
+            notify_chat.read_probe_receipt('../bad', root=root)
+
+    def test_cli_requires_notify_arguments(self):
+        with patch('sys.stderr'), self.assertRaises(SystemExit) as error:
+            notify_chat.main(['--notify', '--thread', self.thread])
+        self.assertEqual(error.exception.code, 2)
+
     def test_start_probe_mocked(self):
         calls = []
 
@@ -163,13 +324,13 @@ class InstallHooksTests(unittest.TestCase):
 
     def test_install_dry_run_does_not_write(self):
         target = Path(_TEMP) / 'codex-dry'
-        result = install_hooks.install(target, sys.executable, dry_run=True)
+        result = install_hooks.install(target, sys.executable)
         self.assertEqual(result['reason'], 'dry_run')
         self.assertFalse((target / 'hooks.json').exists())
 
     def test_install_creates_then_reports_unchanged(self):
         target = Path(_TEMP) / 'codex-real'
-        first = install_hooks.install(target, sys.executable)
+        first = install_hooks.install(target, sys.executable, apply=True)
         self.assertTrue(first['installed'])
         second = install_hooks.install(target, sys.executable)
         self.assertEqual(second['reason'], 'unchanged')
@@ -178,10 +339,24 @@ class InstallHooksTests(unittest.TestCase):
         target = Path(_TEMP) / 'codex-backup'
         target.mkdir(parents=True, exist_ok=True)
         (target / 'hooks.json').write_text('{"old": true}', encoding='utf-8')
-        result = install_hooks.install(target, sys.executable)
+        result = install_hooks.install(target, sys.executable, apply=True)
         self.assertTrue(result['installed'])
         self.assertIsNotNone(result['backup'])
         self.assertTrue(Path(result['backup']).exists())
+
+    def test_install_rejects_reparse_points_in_ancestors(self):
+        target = Path(_TEMP) / 'junction' / 'codex'
+        with patch.object(install_hooks, '_is_reparse', side_effect=lambda p: p.name == 'junction'):
+            with self.assertRaises(ValueError):
+                install_hooks.install(target, sys.executable, apply=True)
+        self.assertFalse(target.exists())
+
+    def test_install_rejects_linked_hooks_file(self):
+        target = Path(_TEMP) / 'linked-file'
+        with patch.object(install_hooks, '_is_reparse', side_effect=lambda p: p.name == 'hooks.json'):
+            with self.assertRaises(ValueError):
+                install_hooks.install(target, sys.executable, apply=True)
+        self.assertFalse(target.exists())
 
 
 def tearDownModule():

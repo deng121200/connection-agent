@@ -4,6 +4,7 @@ import argparse
 import json
 import subprocess
 import sys
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -38,6 +39,7 @@ def prepare(thread_id, task_text):
         raise ValueError('任务文本不能为空')
     path = write_record(thread_id, 'task.json', {
         'thread_id': thread_id,
+        'task_id': str(uuid.uuid4()),
         'task_text': task_text,
         'required_model_label': REQUIRED_MODEL_LABEL,
         'artifacts_dir': artifacts_dir_for(thread_id),
@@ -49,14 +51,14 @@ def guide(thread_id):
     return GUIDE.format(artifacts_dir=artifacts_dir_for(thread_id), model=REQUIRED_MODEL_LABEL)
 
 
-def main():
+def main(argv=None):
     sys.stdout.reconfigure(encoding='utf-8')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--prepare', action='store_true')
     parser.add_argument('--guide', action='store_true')
     parser.add_argument('--thread', required=True)
     parser.add_argument('--task-file')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.guide:
         print(guide(args.thread))
         return
