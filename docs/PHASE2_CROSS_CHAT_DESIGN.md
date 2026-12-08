@@ -32,13 +32,21 @@ Codex 决策 → WorkBuddy 执行 → Codex 独立验收 → 该聊天自动通�
 2. 新增 `workbench\.local-worker\cross_chat\`（新代码，配套 unittest）：
    - `chat_state.py`：每聊天状态目录 `<本项目>\.scratch\chats\<thread_id>\`，
      含 `task.json`、`artifacts\`、`accept.json`、`notify.json`。
-   - `dispatch_ui.py`：computer-use 驱动 WorkBuddy：启动、绑定本地文件夹、核对模型菜单
-     为 DeepSeek-V4.1-Flash（缺失即停止）、写入任务文本；提交优先级：
+   - `dispatch_ui.py`：生成派发操作指引（启动 WorkBuddy、绑定本地文件夹、核对模型菜单
+     为 DeepSeek-V4.1-Flash（缺失即停止）、写入任务文本），UI 驱动由聊天内 computer-use
+     按指引执行；提交优先级：
      ① 实现期若验证出可用输入注入（cua_repl 粘贴等）则自动发送；
      ② 否则生成"请粘贴并发送"指引，由用户手动提交（第一阶段已验证可行）。
    - `accept.py`：读取产物、独立复跑测试、核对原生记录与会话收尾，写 `accept.json`。
    - `notify_chat.py`：复用 completion_wait/desktop_notify，先无推理诊断，
-     回执 delivered 后再发完成通知，未知响应不重发。
+     使用两步命令：`--start --thread <id>` 写 `notify.json` 并启动诊断，结束当前回合；
+     被唤醒后运行 `--notify --thread <id> --probe-id <id> --task-ids <task_id>`。
+     回执 delivered、单次投递、身份一致且对应 task.json/accept.json 匹配后才发完成通知。
+     `accepted` 保留为测试退出码通过；通知另需 `notification_ready=true`：产物目录匹配、
+     非零测试、单一固定模型/会话、原生请求与工具记录、正常终态。人工读产物仍不可省略。
+     按 task_id 保存通知快照与独占 claim，防止重复启动和投递；未知响应不重发。UI 任务没有 completion_wait
+     订阅记录，因此仅复用 desktop_notify 传输和固定事件前缀，不伪造订阅回执。
+     此诊断目前绑定 Connection Agent 项目；其他目录聊天会拒绝，跨目录端到端尚未验证。
 3. 护栏：显式用户请求才派发；一次一个任务；固定模型；不建 worktree；
    产物只落在 `.scratch\chats\<thread_id>\`；不读凭据、不写项目外。
 4. 验证与验收：

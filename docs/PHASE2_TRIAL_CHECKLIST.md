@@ -16,8 +16,13 @@
    WorkBuddy 绑定本地文件夹、核对模型、提交（自动化失败则人工粘贴发送）→ 等待完成。
 5. 验收：`cross_chat/accept.py --thread <新聊天thread_id> --dir <artifacts> --native <jsonl>`，
    记录 rerun 退出码与原生记录。
-6. 通知：`cross_chat/notify_chat.py --start` 启动诊断；结束回合等空闲窗口，
-   核对回执 `status=delivered`、`send_attempts=1`、`model_called=false`。
+6. 通知：`cross_chat/notify_chat.py --start --thread <新聊天thread_id>` 启动诊断；
+   确认 `status=waiting_probe` 后结束回合，等待唤醒。核对回执 `status=delivered`、
+   `send_attempts=1`、`model_called=false`、`task_dispatched=false` 与聊天身份。
+   再运行 `cross_chat/notify_chat.py --notify --thread <新聊天thread_id> --probe-id <probe_id>
+   --task-ids <task.json中的task_id>`，核对 `notify.json`；未知结果不重发。
+   当前诊断绑定 Connection Agent 项目，其他目录会在原生 preflight 阶段拒绝；
+   在支持受信调用项目之前，本跑单的跨目录通知步骤为已知阻塞，不宣称通过。
 
 ## 验收判定
 
