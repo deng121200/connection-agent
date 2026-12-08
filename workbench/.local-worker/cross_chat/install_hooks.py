@@ -1,4 +1,4 @@
-"""生成并安装用户级 Codex hooks.json；写入用户目录，默认 dry-run，需显式确认。"""
+"""生成并安装用户级 Codex hooks.json；默认 dry-run，只有显式 --apply 才写入用户目录。"""
 from pathlib import Path
 import argparse
 import json
@@ -44,13 +44,23 @@ def hooks_json(python_exe):
     }
 
 
-def install(target_dir, python_exe, dry_run=False):
+def _is_reparse(path):
+    try:
+        return bool(getattr(path.lstat(), 'st_reparse_tag', 0))
+    except FileNotFoundError:
+        return False
+
+
+def install(target_dir, python_exe, apply=False):
     target = Path(target_dir)
     payload = json.dumps(hooks_json(python_exe), ensure_ascii=False, indent=2) + '\n'
     path = target / TARGET_FILENAME
+    for component in (path, *path.absolute().parents):
+        if component.is_symlink() or _is_reparse(component):
+            raise ValueError('目标路径及其父目录不允许是符号链接或重解析点')
     if path.exists() and path.read_text(encoding='utf-8') == payload:
         return {'installed': False, 'reason': 'unchanged', 'path': str(path)}
-    if dry_run:
+    if not apply:
         return {'installed': False, 'reason': 'dry_run', 'path': str(path), 'preview': payload}
     target.mkdir(parents=True, exist_ok=True)
     backup = None
@@ -71,9 +81,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', default=default_target(), help='目标 .codex 目录')
     parser.add_argument('--python', default=str(ROOT / 'workbench' / '.local-worker' / 'venv' / 'Scripts' / 'python.exe'))
-    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--apply', action='store_true', help='确认后真实写入（默认仅预览）')
     args = parser.parse_args()
-    print(json.dumps(install(args.target, args.python, dry_run=args.dry_run), ensure_ascii=False, indent=2))
+    print(json.dumps(install(args.target, args.python, apply=args.apply), ensure_ascii=False, indent=2))
 
 
 if __name__ == '__main__':
