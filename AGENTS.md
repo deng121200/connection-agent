@@ -1,35 +1,30 @@
 # Repository Guidelines
 
+## 项目状态
+
+2026-12-08 用户已关闭本项目并终止本机 Agent 间通信试验。源码仅作留档；不启动工作台、不注册 MCP、不安装钩子、不派发任务、不发唤醒诊断或完成通知。取消原有自动协作预检和规则绑定要求。仅用户明确另行要求重新启用时才重新评估。关闭记录见 `docs/PROJECT_CLOSED.md`。
+
 ## 项目结构
 
-Connection Agent 连接 Codex 主脑与 WorkBuddy 执行端。`workbench/` 保留上游工作台源码、界面、安装指南及 `.local-worker/tests/`；`scripts/` 提供项目入口，`docs/` 保存设计。跨聊天协作脚本位于 `workbench/.local-worker/cross_chat/`（简报、派发准备、验收、通知）。`.scratch/`、`.bridge/`、`.model-desk/`、依赖及本机配置不提交。保留上游 MIT 许可证。
+`workbench/` 保留上游工作台与 MIT 许可证，测试位于 `workbench/.local-worker/tests/`；`scripts/` 是项目入口，`tests/` 是通知诊断离线测试，`docs/` 保存历史方案。`.scratch/`、`.bridge/`、`.codex/`、本机模型配置和依赖不提交。历史方案中的下一步不代表当前授权。
 
-## 测试、启动与构建
+## 离线验证
 
-在项目根目录执行（PowerShell 7）：
+仅在维护或核验源码时运行（PowerShell 7）：
 
 ```powershell
 pwsh -NoProfile -File .\scripts\check.ps1
-pwsh -NoProfile -File .\scripts\check.ps1 -Suite workbuddy
 pwsh -NoProfile -File .\scripts\check.ps1 -Suite cross_chat
-pwsh -NoProfile -File .\scripts\start.ps1 -NoBrowser
-.\workbench\.local-worker\venv\Scripts\python.exe -B .\scripts\bind-project-rules.py
 ```
 
-检查入口运行安装、WorkBuddy、完成通知、跨聊天脚本离线回归，不调用真实模型。可用 `-Suite install`、`-Suite workbuddy`、`-Suite notification` 或 `-Suite cross_chat` 选择子集。测试临时材料放 `.scratch/test-temp/`。应用直接加载 Python 与前端资源，无独立编译步骤；启动入口核实服务并输出绑定当前项目的 URL。
+可选子集为 install、workbuddy、notification、cross_chat；这些是离线回归，不调用真实模型。应用无独立编译步骤。历史启动入口 `scripts/start.ps1` 和规则绑定入口 `scripts/bind-project-rules.py` 保留，但本机停用期间不执行，不通过启动服务验证停用结果。
 
-## 代码与测试规范
+## 代码与提交
 
-UTF-8 无 BOM；Python/PowerShell 四空格缩进。沿用现有模块、JSON 键和协议；测试命名 `test_*.py`，采用 unittest，不改旧断言迁就实现。改代码后运行受影响回归。保留命令原始输出、退出码和未验证项；执行端 completed 不等于独立验收通过。最终通过需用户确认。AGENTS.md 必须用 VS Code 编辑，单独提交并报告新增行数、总行数及字节数。
+UTF-8 无 BOM，Python/PowerShell 四空格；沿用现有协议，测试用 unittest、文件名 `test_*.py`。修改后运行受影响检查，区分历史证据、离线测试和真实运行；未完成的第二阶段不宣称验收通过。
 
-## 提交与 PR
+提交格式 `<type>: <中文说明>`，按主题提交并审阅暂存区；仅推送既有 origin 的明确分支，不自动合并 main 或向第三方 upstream 推送。密钥、运行日志、个人配置和依赖不提交。AGENTS.md 用 VS Code 编辑，独立 docs 提交，报告增删行数、总行数与字节数。
 
-提交格式 `<type>: <中文说明>`，例如 `fix: 适配原生执行端版本布局`。按功能提交，先检查 status、diff 和暂存路径；无关改动先问用户。PR 写目的、影响范围、原始验证证据，界面变更附截图。保留 upstream 来源，origin 为本项目；不提交密钥、认证、运行记录或依赖，不强推。
+## 本机边界
 
-## 项目级协作
-
-仅本项目试行，不安装全局规则或改全局 AGENTS.md 符号链接。每轮实质工作前用工作台 venv Python 运行 `.local-worker/workflow_settings.py --status`；首次回复前再运行 `collaboration_status.py --project "<当前受信项目绝对路径>"`，展示真实 user_signal.text。设置关闭或不可读时不自动派发；显式任务授权仍适用。
-
-按需读取本项目 `.codex/model-desk-workflow-guides/` 的对应文件：派发前 `dispatch.md`/`limits.md`，通知前 `waiting.md`，验收前 `review.md`，打开面板前 `opening.md`。缺文件时先运行上述绑定入口；解析路径必须指向当前 workbench，禁止复制 @ROOT@ 模板直接执行。
-
-真实调用须明确授权模型与费用；首次仅一个 DeepSeek V4.1 Flash 任务、并发 1、项目访问权限，不建 worktree、不自动重派或整改。调用前保存设置，结束后恢复开关与预算选项。通知仅投递原聊天，先诊断再使用；未知响应不重发、不伪造完成记录。Codex 读实际产物并独立跑测试后才能登记验收。
+不修改全局 AGENTS 符号链接、原有 notify、其他 MCP、WorkBuddy 安装或登录数据。不恢复本项目 MCP、协作开关或后台监听。保留源码与 .scratch 备份，不将关闭项目解释为删除文件授权。
