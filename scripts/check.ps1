@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateSet('all', 'install', 'workbuddy', 'notification')][string]$Suite = 'all')
+param([ValidateSet('all', 'install', 'workbuddy', 'notification', 'cross_chat')][string]$Suite = 'all')
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
 $taskPython = Join-Path $taskRoot 'workbench\.local-worker\venv\Scripts\python.exe'
@@ -9,8 +9,9 @@ $taskPatterns = @{
     install = @('test_opensource_bootstrap.py', 'test_workflow_guides.py')
     workbuddy = @('test_workbuddy*.py')
     notification = @('test_completion*.py')
+    cross_chat = @('test_cross_chat.py')
 }
-$taskSuites = if ($Suite -eq 'all') { @('install', 'workbuddy', 'notification') } else { @($Suite) }
+$taskSuites = if ($Suite -eq 'all') { @('install', 'workbuddy', 'notification', 'cross_chat') } else { @($Suite) }
 foreach ($taskSuite in $taskSuites) {
     foreach ($taskPattern in $taskPatterns[$taskSuite]) {
         Write-Output "SUITE=$taskSuite PATTERN=$taskPattern"
