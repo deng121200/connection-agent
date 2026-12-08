@@ -141,7 +141,7 @@ def availability():
         result['tool_guard_revision'] = workbuddy_native_tools.revision()
         result.update(installed=True, version=info['version'], executable=info['executable'])
         stage='native_channel_unavailable'
-        bridge.select_channel(config['profile'], os.listdir('\\\\.\\pipe\\'))
+        bridge.channel_for(info, config['profile'], os.listdir('\\\\.\\pipe\\'))
         result.update(ready=True, message='已发现指定账户的原生宿主；登录授权在实际任务时由 WorkBuddy 核实',
                       readiness=endpoint_readiness.runtime('runtime_ready'))
     except (OSError, ValueError, wb.ProtocolError, KeyError, TypeError, wb.struct.error) as error:

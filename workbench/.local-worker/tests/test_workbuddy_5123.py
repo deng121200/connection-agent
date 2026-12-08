@@ -13,6 +13,7 @@ import workbuddy_executor as wb
 import workbuddy_host_bridge as host
 import workbuddy_worker as worker
 import workbuddy_native_tools as native
+import endpoint_readiness
 from test_workbuddy_host_bridge import FakeControl, FakeData
 
 
@@ -163,6 +164,30 @@ class VersionedLayoutTests(unittest.TestCase):
             process.terminate()
         self.assertEqual(control.pipe.requests, [])
         process.release()
+
+    def test_missing_new_transport_has_actionable_readonly_diagnostic(self):
+        config = {'home': str(self.root), 'profile': str(self.root)}
+        with patch.object(worker, 'configuration', return_value=config), \
+                patch.object(worker.os, 'listdir', return_value=[]):
+            result = worker.availability()
+        self.assertTrue(result['installed'])
+        self.assertFalse(result['ready'])
+        self.assertEqual(result['readiness']['code'], 'native_transport_unavailable')
+        self.assertIn('Agent Harness', result['message'])
+        self.assertIn('重复发送预热消息', result['readiness']['next_step'])
+        self.assertFalse((self.root / worker.CATALOG).exists())
+        # Both brain hosts use the shared endpoint explanation.
+        row = {'id': 'workbuddy', 'readable': True, 'enabled': True, 'models': [],
+               'current_model': None, 'runtime': result}
+        diagnostic = endpoint_readiness.diagnose(row, {'enabled': True, 'model_scope': 'all'})
+        self.assertIn('native_transport_unavailable', [item['code'] for item in diagnostic['issues']])
+
+    def test_missing_legacy_channel_retains_original_reason(self):
+        with self.assertRaises(host.HostUnavailable):
+            host.channel_for({'version': '5.9.3'}, self.root, [])
+        with self.assertRaises(endpoint_readiness.DiagnosticError) as error:
+            host.channel_for({'version': '5.12.3'}, self.root, [])
+        self.assertEqual(error.exception.code, 'native_transport_unavailable')
 
 
 if __name__ == '__main__':

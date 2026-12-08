@@ -5,6 +5,14 @@
 基于 [Gambler134201/multi-agent-collaboration](https://github.com/Gambler134201/multi-agent-collaboration)，
 保留上游提交历史及 [MIT 许可证](workbench/LICENSE)。源码基线为 `54b74703e86564e388b900e0d5c0f8dab3f27264`。
 
+## 当前验收状态
+
+工作台安装、回环服务、离线回归和原 Codex 聊天单次唤醒已验证。
+**WorkBuddy 5.12.3 的真实任务尚未跑通**：安装布局已识别，但新版默认使用进程内
+Agent Harness，普通聊天预热后仍未提供现适配器所需的 sidecar 任务通道。
+真实模型目录、文件任务、任务完成通知及独立验收尚未完成。不要重复发送预热消息尝试解决。
+详见 [兼容停点与后续边界](docs/WORKBUDDY_5123.md)。
+
 ## 目录
 
 - `workbench/`：上游工作台、适配器、界面及离线测试。

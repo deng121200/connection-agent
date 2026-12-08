@@ -3,6 +3,7 @@
 ## 实现范围
 
 本项目在上游 `54b7470` 基础上增加精确的 5.12.3 候选适配，不将未知版本视为兼容。
+**当前仅安装布局与候选协议通过离线验证，5.12.3 默认桌面的真实派发尚未跑通。**
 旧 5.8.2、5.8.3、5.9.2、5.9.3 布局继续使用 `WorkBuddy.exe`；5.12.3 使用安装版本
 目录的 `WorkBuddy-app.exe`，不使用外层更新启动器。执行器与 worker 共用公开安装
 身份及文件解析，版本、运行程序和 CLI 指纹绑定模型目录缓存。
@@ -26,7 +27,8 @@
 
 启动方式、离线回归和项目规则绑定见根 README。无独立构建步骤。
 
-1. 使用者打开并登录自己的 WorkBuddy；如没有原生通道，由使用者完成一轮普通聊天预热。
+1. 使用者打开并登录自己的 WorkBuddy；旧版可按安装指南完成一次普通聊天预热。
+   **5.12.3 缺少 sidecar 通道时在此停止，不继续下列步骤，不再反复预热。**
 2. 核对安装路径与 `.workbuddy` profile，刷新无提示词模型目录，确认明确模型存在。
 3. 在原 Codex 聊天运行无推理通知诊断，确认 listener 启动后结束回合，核对实际返回事件。
 4. 按明确授权临时开启协作及积分调用、关闭无法落实的可选金额/请求硬上限；单任务、并发 1。
@@ -35,3 +37,28 @@
 兼容单元测试和协议 mock 不替代真实推理、工具执行、进程树收尾与桌面通知验收。
 实际模型用量、积分扣减或底层调用数未知时保留未知；用户最终验收前不宣称整体验收通过。
 本阶段不安装全局协作规则、不改 WorkBuddy 安装包、不复用原有聊天、不启用 worktree。
+
+## 已核实的真实运行停点
+
+使用者已完成一轮普通聊天预热，但本机没有 profile 绑定的 sidecar control 管道。
+公开安装包 `main/server.js` 默认开启 `WORKBUDDY_ENABLE_LOCAL_HARNESS_SESSION_TRANSPORT`，
+并明确写明 `local sessions use the daemon Harness; CLI prewarm pool is not started`。
+普通会话通过 `ConversationHarnessClient` 使用宿主的 `WorkbuddyHarnessHost`；
+`connectLocalHarness` 创建进程内 Harness，账户和产品采用 external 模式，由桌面
+`HarnessExternalAuthority` 同步。包中仍有 sidecar 代码，不表示默认聊天会启动其通道。
+
+现适配器只能管理独立 sidecar 租约，不能连接上述宿主内对象。继续需要新的宿主接入设计，
+核实可支持外部任务且保留账户授权、任务归属、模型确认、工具保护和精确收尾的入口。
+此次没有读取认证数据、注入桌面对象、切换内部传输开关、修改安装包或更换模型。
+无通道时保持 `ready=false`，输出 `native_transport_unavailable`；不再指导反复预热。
+真正派发前仍需原生模型目录预检，已有一次真实任务授权尚未使用。
+
+## 已完成与未完成的验证
+
+安装检查、工作台 HTTP、WorkBuddy 离线回归和通知离线回归已执行；原始日志留本机
+`.scratch/`。原 Codex 聊天的无推理诊断实际收到一次事件，本地回执为 `delivered`、
+`send_attempts=1`、`model_called=false`、`task_dispatched=false`。
+这证明此时此聊天的唤醒，不证明真实任务通知、客户端重启或其他聊天的行为。
+
+未执行真实模型任务，未建立任务验收记录，未开启积分调用及自动协作。全局规则未安装，
+用户最终验收仍未完成。旧依赖备份保留于忽略的草稿目录，尚未清理。

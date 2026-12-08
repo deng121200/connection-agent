@@ -40,6 +40,18 @@ def select_channel(profile, names):
     return '\\\\.\\pipe\\' + matches[0]
 
 
+def channel_for(info, profile, names):
+    """Distinguish a changed desktop transport from a missing legacy warmup."""
+    try:
+        return select_channel(profile, names)
+    except HostUnavailable:
+        if info.get('version') == '5.12.3':
+            from endpoint_readiness import DiagnosticError
+            raise DiagnosticError('native_transport_unavailable',
+                                  'WorkBuddy 5.12.3 独立 sidecar 通道不可用；未调用模型') from None
+        raise
+
+
 class WindowsPipe:
     """Bounded stream IO, with server-image verification before any RPC."""
     def __init__(self, path, executable, expected_pid=None):
