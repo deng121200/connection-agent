@@ -1,23 +1,34 @@
-# 多agent协作
+# Repository Guidelines
 
-This is the source distribution of the local Model Desk workbench.
-Respect the optional globally installed Model Desk workflow switch; importing
-modules or listing tools must never start services or dispatch model work.
-Core guides are templates in `.local-worker/workflow-guides/` and must be
-bound to the actual installation path before optional global-rule installation.
-Keep project identity, per-project records, fee authorization and independent
-acceptance intact. Exclude `.model-desk`, runtime homes and generated records
-from source searches. Tests use isolated temporary records and mock providers.
-Do not publish runtime configuration, secrets, logs, sessions or account data.
+## 项目结构
 
-## Regression scope
+Connection Agent 连接 Codex 主脑与 WorkBuddy 执行端。`workbench/` 保留上游工作台源码、界面、安装指南及 `.local-worker/tests/`；`scripts/` 提供项目入口，`docs/` 保存设计。`.scratch/`、`.bridge/`、`.model-desk/`、依赖及本机配置不提交。保留上游 MIT 许可证。
 
-Default to incremental regression: select meaningful checks for the changed subsystem and its direct callers. Run the full suite only when cross-cutting execution, record compatibility, permissions, installation or unresolved coverage makes targeted checks insufficient; state the reason first. After a localized follow-up fix, repeat only the affected checks unless new evidence requires broader coverage. Acceptance-plan output is advisory and does not itself require a full run.
+## 测试、启动与构建
 
-## Git workflow
+在项目根目录执行（PowerShell 7）：
 
-Read `docs/GIT_WORKFLOW.md`. Develop on short-lived branches in isolated worktrees, inspect staged paths and diffs, and run meaningful offline checks before committing or proposing a merge. Preserve user modifications and the published portable installation. The local `baseline/*` recovery history must not be pushed or merged into public branches; migrate only reviewed changes onto branches based on `main`. Do not auto-stash, hard-reset, destructively clean or force-push. Worktree isolation does not isolate ports, accounts or databases; do not copy runtime keys/records or start real model work as a regression test. Git housekeeping does not authorize service deployment or public publishing.
+```powershell
+pwsh -NoProfile -File .\scripts\check.ps1
+pwsh -NoProfile -File .\scripts\check.ps1 -Suite workbuddy
+pwsh -NoProfile -File .\scripts\start.ps1 -NoBrowser
+.\workbench\.local-worker\venv\Scripts\python.exe -B .\scripts\bind-project-rules.py
+```
 
-## Shared features across brain hosts
+检查入口运行安装、WorkBuddy、完成通知离线回归，不调用真实模型。可用 `-Suite install` 或 `-Suite notification` 选择子集。测试临时材料放 `.scratch/test-temp/`。应用直接加载 Python 与前端资源，无独立编译步骤；启动入口核实服务并输出绑定当前项目的 URL。
 
-Shared collaboration behavior belongs in the host-neutral core and must be connected and checked for every supported brain host (currently Codex and DSH). Check `docs/CROSS_HOST_FEATURES.md` when changing shared behavior. Host-specific entrypoints, accounts and wakeup hooks remain adapters; explicitly state their limits. New hosts must adopt the common startup signal and applicable shared behavior as part of their acceptance. Do not call a feature globally complete while an adapter is missing or only simulated. Keep model/Agent defaults, project isolation and user settings intact; record offline checks separately from native human verification.
+## 代码与测试规范
+
+UTF-8 无 BOM；Python/PowerShell 四空格缩进。沿用现有模块、JSON 键和协议；测试命名 `test_*.py`，采用 unittest，不改旧断言迁就实现。改代码后运行受影响回归。保留命令原始输出、退出码和未验证项；执行端 completed 不等于独立验收通过。最终通过需用户确认。AGENTS.md 必须用 VS Code 编辑，单独提交并报告新增行数、总行数及字节数。
+
+## 提交与 PR
+
+提交格式 `<type>: <中文说明>`，例如 `fix: 适配原生执行端版本布局`。按功能提交，先检查 status、diff 和暂存路径；无关改动先问用户。PR 写目的、影响范围、原始验证证据，界面变更附截图。保留 upstream 来源，origin 为本项目；不提交密钥、认证、运行记录或依赖，不强推。
+
+## 项目级协作
+
+仅本项目试行，不安装全局规则或改全局 AGENTS.md 符号链接。每轮实质工作前用工作台 venv Python 运行 `.local-worker/workflow_settings.py --status`；首次回复前再运行 `collaboration_status.py --project "<当前受信项目绝对路径>"`，展示真实 user_signal.text。设置关闭或不可读时不自动派发；显式任务授权仍适用。
+
+按需读取本项目 `.codex/model-desk-workflow-guides/` 的对应文件：派发前 `dispatch.md`/`limits.md`，通知前 `waiting.md`，验收前 `review.md`，打开面板前 `opening.md`。缺文件时先运行上述绑定入口；解析路径必须指向当前 workbench，禁止复制 @ROOT@ 模板直接执行。
+
+真实调用须明确授权模型与费用；首次仅一个 DeepSeek V4.1 Flash 任务、并发 1、项目访问权限，不建 worktree、不自动重派或整改。调用前保存设置，结束后恢复开关与预算选项。通知仅投递原聊天，先诊断再使用；未知响应不重发、不伪造完成记录。Codex 读实际产物并独立跑测试后才能登记验收。
