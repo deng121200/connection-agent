@@ -9,6 +9,7 @@
 
 - `workbench/`：上游工作台、适配器、界面及离线测试。
 - `scripts/`：本项目检查、启动和项目级规则绑定入口。
+- `tests/`：本项目通知诊断测试。
 - `docs/`：实施设计与本项目使用说明。
 - `.scratch/`：本机备份、测试日志和验收材料，不提交。
 
@@ -38,7 +39,7 @@ pwsh -NoProfile -File .\scripts\start.ps1
 .\workbench\.local-worker\venv\Scripts\python.exe -B .\scripts\bind-project-rules.py
 ```
 
-规则副本只写入本项目 `.codex/workflow-guides/`，不修改全局规则。
+规则副本只写入本项目 `.codex/model-desk-workflow-guides/`，不修改全局规则。
 按 `AGENTS.md` 使用实际项目路径做只读预检；配置或规则切换后用新聊天核实加载。
 MCP 注册是另一个操作，不因绑定项目规则自动修改。
 
@@ -48,3 +49,7 @@ MCP 注册是另一个操作，不因绑定项目规则自动修改。
 WorkBuddy 原生积分与底层请求次数无法可靠计量；开启金额或请求硬上限会拒绝调用。
 不能为修复连接而暗中关闭上限或切换模型。运行记录、自测结果和主脑独立验收分别保留。
 当前兼容工作的具体状态见 [实施方案](docs/IMPLEMENTATION_PLAN.md)。
+
+明确请求原聊天通知诊断时，可运行 `scripts/notify-probe.py --start`。它只发送一次
+固定诊断事件，等待当前聊天空闲，最多等待三分钟；不派发模型、不创建虚假任务。
+只有回执确认及原聊天实际收到事件，才能视为当前桌面的唤醒路径已通过。
