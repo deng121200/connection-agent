@@ -1,46 +1,57 @@
-# Codex → WorkBuddy 项目实施方案
+# Codex → WorkBuddy 项目实施方案（修订版 v2，2026-12-08）
 
 ## 目标与边界
 
-当前目录作为 Connection Agent 项目根目录，Codex 作主脑，WorkBuddy 作执行端。
-复用并立即迁移已有 multi-agent-collaboration 安装到 `workbench/`，保留上游 MIT
-许可证与 Git 历史，发布到公开仓库 `deng121200/connection-agent`。
-先在当前项目试行；不修改全局 AGENTS.md、其符号链接或其他 MCP/notify 设置。
+Codex 作主脑决策，WorkBuddy 作执行端，产物回传后由 Codex 独立验收，原聊天自动通知。
+工作台已迁入 `workbench/`，保留上游 MIT 许可证与 Git 历史，公开仓库为
+`deng121200/connection-agent`。仅当前项目试行；不修改全局 AGENTS.md 及其符号链接、
+其他 MCP/notify 配置。不修改 WorkBuddy 安装包、不提取凭据、不伪造 builtin 或完成记录。
 
-## 迁移
+## 当前基线
 
-1. 核实源、目标绝对路径、Git 状态和占用进程；目标存在则停止。
-2. 备份 Codex 配置，临时停用旧 model_desk，仅停止核实属于该安装的 MCP。
-3. 将整个工作台移动到 workbench/，将其 Git 元数据提升到项目根。
-4. 旧 venv 和 Node 依赖移入 .scratch/；在新位置按锁定版本重建，先利用缓存。
-5. 原上游设为 upstream，新公开仓库设为 origin；main 为默认分支，功能分支开发。
-6. 根目录添加 README、检查与启动入口、忽略规则；AGENTS.md 用 VS Code 编辑、单独提交。
+- 迁移、5.12.3 布局适配、离线回归全部通过；工作台 `127.0.0.1:8765` 绑定当前项目。
+- Harness 准入诊断 `ready=false`（`official_harness_admission_required`）：正式程序通道
+  需要官方扩展准入或 Open API 审核授权，尚未取得。
+- 因此首次真实任务改用 WorkBuddy 桌面正常 UI 完成；原生通道与跨项目 hook 延后单独设计。
 
-## WorkBuddy 5.12.3 精确兼容
+## 首次真实任务（UI 最小闭环）
 
-- 识别版本目录的 WorkBuddy-app.exe；保留旧 WorkBuddy.exe 布局。
-- 核实 ASAR 产品身份、CLI 文件、进程身份、原生会话和工具保护契约。
-- 执行器与 worker 共用安装文件解析与缓存指纹；未知版本和产品继续拒绝。
-- 不修改安装包、不读取认证存储、不绕过原生凭据保护。
-- profile 先核实为当前用户 .workbuddy；固定 deepseek-v4.1-flash，缺失即停止。
+1. 协作配置核对：工作台 venv Python 运行 `workflow_settings.py --status` 与
+   `collaboration_status.py --project "<项目绝对路径>"`，展示真实 `user_signal.text`。
+   UI 路径不经桥派发，不修改任何协作开关。
+2. 验收目录：`.scratch/ui-acceptance/`（无 Git），仅允许生成 `normalize_text.py` 与
+   `test_normalize_text.py`。
+3. 桌面 UI 执行：WorkBuddy 新建普通聊天 → 选择分组 → 选择本地文件夹
+   `.scratch/ui-acceptance` → 确认模型菜单选中 DeepSeek-V4.1-Flash → 提交任务 → 等待完成。
+   观察记录写 `.scratch/ui-acceptance/observations.json`（任务 ID、模型显示、权限档位、
+   完成状态）。不自动删除任务；同一操作连续失败两次即停止并报告。
+4. 任务规范：仅用 Python 标准库实现 `normalize_text(text)`，连续空白压缩为单个空格并
+   去掉首尾空白，空串或纯空白返回 `""`，其余字符（含中文与中文标点）原样保留；
+   unittest 覆盖空文本、纯空白、连续空白、中文、混合场景。禁止发布、联网业务、
+   读写项目目录外文件。
 
-## 本机协作配置
+## 独立验收
 
-全局仅切换已有 model_desk 的启动路径；协作规则与解析后的操作指南放在项目内。
-使用项目权限、并发 1，不启用 worktree。真实验收仅授权一个两文件标准库任务，
-不自动重派或整改；临时开启 enabled/paid_allowed、关闭原生无法落实的金额和请求
-硬上限，结束后恢复原值。积分和底层请求次数未知时保留未知。
+Codex 亲自读取产物、用系统 Python 独立复跑 `python -m unittest`，核对唯一任务 ID、
+UI 观察到的实际模型、工具执行证据与会话结束状态；积分消耗与底层请求次数未知则保留未知。
+验收记录写 `.scratch/ui-acceptance-review.json`。执行端 completed 不等于验收通过。
 
-## 验证与验收
+## 通知验证
 
-1. 安装和指南回归、WorkBuddy 定向测试、完成通知测试；新增独立 5.12.3 用例，
-   保留既有断言，覆盖布局、身份、模型选择与精确清理。
-2. 新位置启动服务，核实 HTTP、监听进程和页面绑定的项目。
-3. 无推理原聊天唤醒诊断：确认监听后结束回合，等待固定诊断事件；失败则不派真实任务。
-4. .scratch/ 内无 Git 验收项目：文本规范化函数及 unittest，覆盖空文本、连续空白、中文。
-5. Codex 读实际文件、独立运行测试，核实 task_id、模型、工具证据、收尾与通知，登记独立验收。
-6. 新上下文审查者检查目标、diff 和验证证据，逐项处理发现；测试通过后按功能提交并推送。
+独立于验收：新 probe ID、固定诊断事件、无推理、不派发任务；先确认 listener 存活，
+再给原聊天真实 idle 窗口；以回执 `send_attempts` 为原始证据。失败即停止真实派发并报告，
+不重放旧 probe、不伪造收到事件。
 
-原始命令输出、临时脚本、备份和验收材料只留 .scratch/；运行配置和记录不公开。
-最终报告改动、原始验证证据与未完成项。用户确认才算最终通过，确认前不清理草稿。
-登录、客户端重载或原生通道需要人工操作时明确停在对应步骤。
+## 测试与停点
+
+- 离线回归：`pwsh -NoProfile -File .\scripts\check.ps1` 全量保持通过。
+- 真实任务：unittest 全过且 Codex 独立复跑通过。
+- 停点：模型菜单不含 DeepSeek-V4.1-Flash、无法新建任务或选择文件夹即停止；
+  通知 probe 失败即停止真实派发。
+
+## 提交与发布
+
+任务书单独提交 `docs: 修订任务书，改用桌面UI最小闭环`；按功能提交，格式
+`<type>: <中文说明>`。推送 origin `codex/harness-admission`；失败重试一次，仍失败用
+已验证代理。不向 upstream 推送；main 验收通过前不合入。用户确认验收前不宣称通过，
+不清理 `.scratch/`。
