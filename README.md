@@ -13,6 +13,18 @@ Agent Harness，普通聊天预热后仍未提供现适配器所需的 sidecar �
 真实模型目录、文件任务、任务完成通知及独立验收尚未完成。不要重复发送预热消息尝试解决。
 详见 [兼容停点与后续边界](docs/WORKBUDDY_5123.md)。
 
+新版 Harness 的接入方案见 [正式接入设计](docs/HARNESS_BRIDGE_DESIGN.md)。生产宿主的
+扩展签名、独立会话权限及工具保护尚未通过准入，不能通过添加版本号或普通聊天预热解决。
+以下命令只读核对指定安装内的公开产品文件，不创建会话、不读取登录凭据；当前会以
+非零退出码报告未通过准入，这不是离线测试失败：
+
+```powershell
+.\workbench\.local-worker\venv\Scripts\python.exe -B .\workbench\.local-worker\workbuddy_harness_admission.py
+```
+
+`runtime_capabilities` 中的 `unverified` 需要正式宿主实测证据，公开方法名和界面模型名称
+不能替代。当前不安装自建扩展、不启用跨项目 hook；先完成真实项目闭环后再扩展。
+
 ## 目录
 
 - `workbench/`：上游工作台、适配器、界面及离线测试。
