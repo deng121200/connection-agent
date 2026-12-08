@@ -1,5 +1,9 @@
 # Connection Agent
 
+> **2026-12-08：项目已停用，保留源码与历史验证。** 用户终止本机 Agent 间通信试验；
+> 不再安装钩子、派发任务或继续跨目录通知验证。以下安装与启动命令仅作历史参考，
+> 不应在本机执行。停用范围、历史成果与未完成项见 [关闭记录](docs/PROJECT_CLOSED.md)。
+
 在 Windows 上连接 **Codex 主脑 → WorkBuddy 原生执行端**，提供任务派发、文件交付、独立验收和原聊天完成通知。
 
 基于 [Gambler134201/multi-agent-collaboration](https://github.com/Gambler134201/multi-agent-collaboration)，
@@ -7,11 +11,11 @@
 
 ## 当前验收状态
 
-工作台安装、回环服务、离线回归和原 Codex 聊天单次唤醒已验证。
-**WorkBuddy 5.12.3 的真实任务尚未跑通**：安装布局已识别，但新版默认使用进程内
-Agent Harness，普通聊天预热后仍未提供现适配器所需的 sidecar 任务通道。
-真实模型目录、文件任务、任务完成通知及独立验收尚未完成。不要重复发送预热消息尝试解决。
-详见 [兼容停点与后续边界](docs/WORKBUDDY_5123.md)。
+历史第一阶段通过用户手动提交到 WorkBuddy 桌面完成了一次文件任务与独立复跑；
+这不代表原生程序通道已接通。新版默认 Agent Harness 仍未提供现适配器所需的
+sidecar 任务通道，详见 [兼容停点与后续边界](docs/WORKBUDDY_5123.md)。
+第二阶段代码保留于 `feat/cross-chat-workflow`，离线回归已验证；用户级钩子未安装，
+跨目录通知未跑通、真实跨聊天闭环未验收，现已终止继续尝试。
 
 新版 Harness 的接入方案见 [正式接入设计](docs/HARNESS_BRIDGE_DESIGN.md)。生产宿主的
 扩展签名、独立会话权限及工具保护尚未通过准入，不能通过添加版本号或普通聊天预热解决。
