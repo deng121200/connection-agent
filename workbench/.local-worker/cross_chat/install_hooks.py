@@ -67,6 +67,7 @@ def default_target():
 
 
 def main():
+    sys.stdout.reconfigure(encoding='utf-8')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', default=default_target(), help='目标 .codex 目录')
     parser.add_argument('--python', default=str(ROOT / 'workbench' / '.local-worker' / 'venv' / 'Scripts' / 'python.exe'))
