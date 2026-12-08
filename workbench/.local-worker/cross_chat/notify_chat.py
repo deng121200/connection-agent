@@ -25,6 +25,7 @@ def start_probe(root=ROOT, runner=subprocess.run):
 
 
 def main():
+    sys.stdout.reconfigure(encoding='utf-8')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--start', action='store_true')
     args = parser.parse_args()

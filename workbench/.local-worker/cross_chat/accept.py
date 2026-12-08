@@ -75,6 +75,7 @@ def accept(thread_id, artifact_dir, native_jsonl=None):
 
 
 def main():
+    sys.stdout.reconfigure(encoding='utf-8')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--thread', required=True)
     parser.add_argument('--dir', required=True, help='产物目录')
