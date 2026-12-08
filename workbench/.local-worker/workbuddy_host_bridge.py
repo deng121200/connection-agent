@@ -151,7 +151,7 @@ class WindowsPipe:
 
 
 class LeaseControl:
-    def __init__(self, pipe, session_id):
+    def __init__(self, pipe, session_id, *, confirm_exit=False):
         if not re.fullmatch(r'modeldesk-wb-[a-f0-9]{32}', session_id):
             raise ValueError('Invalid task-owned native session identifier')
         self.pipe, self.session_id = pipe, session_id
@@ -159,6 +159,7 @@ class LeaseControl:
         self.create_attempted = False
         self.kill_attempted = False
         self.runtime_id = None
+        self.confirm_exit = confirm_exit
 
     def request(self, method, params):
         if method not in ('session.create', 'session.kill') or params.get('sessionId') != self.session_id:
@@ -237,8 +238,9 @@ class OwnedHostProcess:
         return self.returncode
 
     def terminate(self):
-        self.control.request('session.kill', {'sessionId': self.control.session_id,
-                                             'expectedRuntimeId': self.control.runtime_id})
+        if self.control.confirm_exit:
+            require_live_lease(self.data, self.child_handle)
+        close_lease(self.control)
 
     def release(self):
         self.data.close()
@@ -251,9 +253,29 @@ class OwnedHostProcess:
 class NativeHostClient(wb.NativeChatClient):
     def close(self):
         try:
+            # 5.12.3 has a confirmed process-tree release operation. Request it
+            # while the owned CLI is still alive, before closing its input.
+            if self.process.control.confirm_exit and not self.process.control.kill_attempted:
+                self.process.terminate()
             super().close()
         finally:
             self.process.release()
+
+
+def close_lease(control):
+    params = {'sessionId': control.session_id, 'expectedRuntimeId': control.runtime_id}
+    if control.confirm_exit:
+        params['confirmExit'] = True
+    result = control.request('session.kill', params)
+    if control.confirm_exit and (not isinstance(result, dict) or result.get('exitConfirmed') is not True):
+        raise wb.OutcomeUnknown('Native process-tree release unconfirmed; not resending')
+
+
+def require_live_lease(pipe, child_handle):
+    # A 5.12.3 host acknowledges even a missing lease. An already-exited CLI
+    # therefore cannot establish process-tree cleanup from that reply alone.
+    if child_handle is None or pipe.api.WaitForSingleObject(child_handle, 0) != 258:
+        raise wb.OutcomeUnknown('Native CLI exited before confirmed release; process-tree cleanup unknown')
 
 
 def create_client(info, project, profile, model_id, *, names=None, pipe_factory=WindowsPipe,
@@ -270,7 +292,8 @@ def create_client(info, project, profile, model_id, *, names=None, pipe_factory=
     def spawn(args, **kwargs):
         if args != wb.command(info, model_id, native_job=native_job) or Path(kwargs['cwd']).resolve() != project.resolve():
             raise ValueError('Native lease command or project mismatch')
-        control = LeaseControl(pipe_factory(channel, info['executable']), session_id)
+        control = LeaseControl(pipe_factory(channel, info['executable']), session_id,
+                               confirm_exit=info['version'] == '5.12.3')
         if on_lease:
             on_lease({'state': 'creating', 'session_id': session_id, 'channel': channel})
         env = dict(kwargs['env'])

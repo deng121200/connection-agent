@@ -111,15 +111,7 @@ def _installation(home, stamps):
 
 
 def installation(config):
-    home = Path(config['home'])
-    if not home.is_absolute() or not home.is_dir():
-        raise endpoint_readiness.DiagnosticError('installation_path_invalid','WorkBuddy 安装目录无效')
-    paths = [home / name for name in ('WorkBuddy.exe', 'resources/app.asar',
-             'resources/app.asar.unpacked/cli/bin/codebuddy',
-             'resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs',
-             'resources/app.asar.unpacked/cli/product.json')]
-    if not all(p.is_file() for p in paths):
-        raise endpoint_readiness.DiagnosticError('installation_incomplete','WorkBuddy 安装文件不完整')
+    home, _, _, paths = wb.installation_files(config['home'])
     stamps = tuple((p.stat().st_mtime_ns, p.stat().st_size) for p in paths)
     return dict(_installation(str(home), stamps))
 
@@ -209,11 +201,20 @@ def cleanup_lease(lease, info, profile, pipe_factory=bridge.WindowsPipe):
     if not channel.startswith(prefix) or not re.fullmatch(r'[a-f0-9]{8}', channel[len(prefix):]):
         raise ValueError('原生会话通道不属于本配置')
     pipe = pipe_factory(channel, info['executable'])
+    child = None
     try:
-        control = bridge.LeaseControl(pipe, sid)
+        control = bridge.LeaseControl(pipe, sid, confirm_exit=info['version'] == '5.12.3')
         control.runtime_id = rid
-        control.request('session.kill', {'sessionId': sid, 'expectedRuntimeId': rid})
+        if control.confirm_exit:
+            pid = lease.get('pid')
+            if type(pid) is not int or pid <= 1:
+                raise wb.OutcomeUnknown('Native recovery has no verified child PID; cleanup unknown')
+            child = pipe.verified_process(pid, info['executable'])
+            bridge.require_live_lease(pipe, child)
+        bridge.close_lease(control)
     finally:
+        if child is not None:
+            pipe.api.CloseHandle(child)
         pipe.close()
 
 
@@ -308,7 +309,8 @@ def run_task(run, state, model, *, client_factory=None):
             if expected_revision != native_tools.revision():
                 raise ValueError('WorkBuddy 原生工具保护版本已变；旧任务不能隐式换版')
             native_job = native_tools.prepare(run, project, state['id'], files, readonly, state['kind'],
-                                             access=access, protected_roots=[config['profile']], record_project=record)
+                                             access=access, protected_roots=[config['profile']], record_project=record,
+                                             native_version=info['version'])
             native_data = native_tools.load(native_job)
             if native_data.get('temp_dir'):
                 prompt += endpoint_access.scratch_prompt(state,native_data['temp_dir'])

@@ -18,7 +18,7 @@ import time
 
 
 SUPPORTED_VERSION = '5.8.2'
-SUPPORTED_VERSIONS = ('5.8.2', '5.8.3', '5.9.2', '5.9.3')
+SUPPORTED_VERSIONS = ('5.8.2', '5.8.3', '5.9.2', '5.9.3', '5.12.3')
 HOME_ENV = 'MODEL_DESK_WORKBUDDY_HOME'
 
 
@@ -50,26 +50,38 @@ def _asar_package(archive):
         return json.loads(stream.read(size))
 
 
-def installation(home=None):
+def installation_files(home=None):
+    """Resolve one reviewed product layout, shared by discovery and cache keys."""
     from endpoint_readiness import DiagnosticError
     value = str(home if home is not None else os.environ.get(HOME_ENV, ''))
     root = Path(value)
     if not root.is_absolute() or not root.is_dir():
         raise DiagnosticError('installation_path_invalid','WorkBuddy 安装目录必须是已存在的绝对目录')
     root = root.resolve()
-    exe = root / 'WorkBuddy.exe'
     archive = root / 'resources/app.asar'
     cli = root / 'resources/app.asar.unpacked/cli/bin/codebuddy'
     bundle = root / 'resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs'
     product = root / 'resources/app.asar.unpacked/cli/product.json'
-    if not all(p.is_file() for p in (exe, archive, cli, bundle, product)):
+    if not all(p.is_file() for p in (archive, cli, bundle, product)):
         raise DiagnosticError('installation_incomplete','WorkBuddy 安装不完整；不会改用其他 CLI 或执行器')
     package = _asar_package(archive)
     product_meta = json.loads(product.read_text(encoding='utf-8'))
     if package.get('name') != '@genie/workbuddy-desktop' or package.get('version') not in SUPPORTED_VERSIONS or product_meta.get('productName') != 'WorkBuddy':
         raise DiagnosticError('version_unsupported','WorkBuddy 安装身份或版本未经验证')
+    # 5.12.3 separates the updater launcher from the version-owned Electron
+    # image. Never use the launcher or another version as a fallback image.
+    exe = root / ('WorkBuddy-app.exe' if package['version'] == '5.12.3' else 'WorkBuddy.exe')
+    if not exe.is_file():
+        raise DiagnosticError('installation_incomplete','WorkBuddy 版本对应的运行程序缺失')
+    return root, package, product_meta, (exe, archive, cli, bundle, product)
+
+
+def installation(home=None):
+    root, package, product_meta, paths = installation_files(home)
+    exe, archive, cli, bundle, product = paths
     fingerprint = hashlib.sha256()
-    for p in (cli, bundle, product):
+    fingerprint.update(package['version'].encode('utf-8'))
+    for p in (exe, cli, bundle, product):
         with p.open('rb') as stream:
             fingerprint.update(hashlib.file_digest(stream, 'sha256').digest())
     return {'home': str(root), 'executable': str(exe), 'cli': str(cli),

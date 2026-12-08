@@ -312,8 +312,12 @@ function main(file,input){
     return {hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'allow',updatedInput:{...input.tool_input,
       glob:searchExclusionGlob(job,path.resolve(job.project,input.tool_input.path||'.'))}}};
   }
-  if(input.hook_event_name==='PostToolUse'&&input.tool_name==='Glob'&&Array.isArray(response?.content)){
-    return {hookSpecificOutput:{hookEventName:'PostToolUse',updatedToolOutput:{...response,content:response.content.filter(p=>typeof p==='string'&&!target(job,p))}}};
+  const globContent=job.glob_output_contract==='content-v1'?response:response?.content;
+  if(input.hook_event_name==='PostToolUse'&&input.tool_name==='Glob'&&Array.isArray(globContent)){
+    const content=globContent.filter(p=>typeof p==='string'&&!target(job,p));
+    // In 5.12.3 the host assigns updatedToolOutput directly to result.content.
+    // Keep legacy jobs' wire shape; new version-owned jobs pin the new contract.
+    return {hookSpecificOutput:{hookEventName:'PostToolUse',updatedToolOutput:job.glob_output_contract==='content-v1'?content:{...response,content}}};
   }
   return {}; // Native permission/sandbox rules still run for other tools.
 

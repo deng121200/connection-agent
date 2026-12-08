@@ -135,7 +135,8 @@ def task_temp_dir(state):
     return task_workspace.TASK_TEMP_DIR
 
 
-def prepare(run, project, task_id, files, readonly_files, kind, *, access='project', protected_roots=(), record_project=None):
+def prepare(run, project, task_id, files, readonly_files, kind, *, access='project', protected_roots=(), record_project=None,
+            native_version=None):
     run, project = Path(run).resolve(), Path(project).resolve()
     record = Path(record_project).resolve() if record_project is not None else project
     if run.parent != record / '.model-desk/runs' or run.name != task_id or kind not in ('chat', 'edit'):
@@ -154,6 +155,8 @@ def prepare(run, project, task_id, files, readonly_files, kind, *, access='proje
             'access_mode': access, 'protected_roots': [str(Path(p).resolve()) for p in protected_roots],
             'nonce': uuid.uuid4().hex, 'revision': revision(), 'guard_revision': guard_revision(),
             'tools': list(TOOLS if kind == 'edit' else READS + ('WebFetch', 'WebSearch'))}
+    if native_version == '5.12.3':
+        data['glob_output_contract'] = 'content-v1'
     state = registry.read_task(run) if (run / 'task.json').exists() else {}
     contract = endpoint_access.task_policy(state)
     if contract is not None:
@@ -187,6 +190,8 @@ def load(job):
     state = registry.read_task(path.parent) if (path.parent / 'task.json').exists() else {}
     if endpoint_access.task_policy(data) != endpoint_access.task_policy(state):
         raise ValueError('原生工具写入范围与任务快照不符')
+    if 'glob_output_contract' in data and data['glob_output_contract'] != 'content-v1':
+        raise ValueError('原生 Glob 输出契约无效')
     # The scratch declaration is pinned in both directions: only an isolated
     # edit task may carry it, and then only under the fixed name anchored to
     # the real execution root. Anything else declares nothing and is refused.
